@@ -6,8 +6,8 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local Player = Players.LocalPlayer
-local Packets = require(ReplicatedStorage.Modules.Packets)
-local ItemData = require(ReplicatedStorage.Modules.ItemData)
+local Packets = require(ReplicatedStorage.Modules.util.packets)
+local ItemData = require(ReplicatedStorage.Modules.data.itemData)
 
 --// SETTINGS
 local AUTO_PICKUP = false
