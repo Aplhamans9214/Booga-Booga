@@ -8,10 +8,9 @@ local PlayerGui = Player:WaitForChild("PlayerGui")
 local Deployables = workspace:WaitForChild("Deployables")
 
 --// MODULES
-local Modules = ReplicatedStorage:WaitForChild("Modules")
-local ItemData = select(2, pcall(require, Modules:WaitForChild("ItemData")))
-local Packets = select(2, pcall(require, Modules:WaitForChild("Packets")))
-local ItemIDS = select(2, pcall(require, Modules:WaitForChild("ItemIDS")))
+local ItemData = require(ReplicatedStorage.Modules.data.itemData)
+local ItemIDS = require(ReplicatedStorage.Modules.data.itemIDS)
+local Packets = require(ReplicatedStorage.Modules.util.packets)
 
 --// CONFIG
 local MAX_SPEED = 60 			-- Max speed
