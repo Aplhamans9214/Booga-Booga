@@ -38,7 +38,7 @@ local CONFIG = {
         { label = "Fast",   delay = 0.15 },
         { label = "Turbo",  delay = 0.05 }
     },
-    DefaultPlantModeIndex = 2,
+    DefaultPlantModeIndex = 3,
 
     AutoPlant = true,
     AutoHarvest = true,
@@ -56,6 +56,9 @@ local CONFIG = {
     SnowSpawnInterval = 0.14,
 
     SearchPriority = "Plant Boxes",
+
+    -- Anti-AFK (automatically responds when Roblox marks the player idle)
+    AntiAFK = true,
 
     ScanInterval = 0.10,
     RescanInterval = 15,
@@ -78,6 +81,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
+local VirtualUser = game:GetService("VirtualUser")
 
 local Player = Players.LocalPlayer
 local PlayerGui = Player:WaitForChild("PlayerGui")
@@ -147,6 +151,24 @@ local connections = {}
 local function track(connection)
     connections[#connections + 1] = connection
     return connection
+end
+
+--// ANTI-AFK
+-- Keep this connection in the shared cleanup list so it is disconnected
+-- when the GUI/script is closed or replaced.
+if CONFIG.AntiAFK then
+    track(Player.Idled:Connect(function()
+        local success, err = pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+
+        if success then
+            print("[Project 42] Anti-AFK triggered")
+        else
+            warn("[Project 42] Anti-AFK error:", err)
+        end
+    end))
 end
 
 --========================================================
@@ -1827,7 +1849,6 @@ end
 local fruitButton
 local priorityButton
 local plantButton
-local plantSpeedButton
 local harvestButton
 local moveButton
 local eatButton
@@ -1836,17 +1857,12 @@ local radiusButton
 local speedButton
 
 local function updateUI()
-    local mode = CONFIG.PlantSpeedModes[plantModeIndex]
-
     fruitButton.Text = "Farm Fruit: " .. fruit
 
     priorityButton.Text = "Search Priority: " .. searchPriority
 
     plantButton.Text = "Auto Plant: " ..
         (autoPlant and "ON" or "OFF")
-
-    plantSpeedButton.Text = "Plant Speed: " ..
-        mode.label .. " (" .. plantCooldown .. "s)"
 
     harvestButton.Text = "Auto Harvest: " ..
         (autoHarvest and "ON" or "OFF")
@@ -1873,7 +1889,6 @@ local function updateUI()
 
     fruitButton.BackgroundColor3 = Color3.fromRGB(164, 38, 52)
     eatFruitButton.BackgroundColor3 = Color3.fromRGB(142, 46, 76)
-    plantSpeedButton.BackgroundColor3 = Color3.fromRGB(178, 112, 28)
     radiusButton.BackgroundColor3 = Color3.fromRGB(26, 86, 108)
     speedButton.BackgroundColor3 = Color3.fromRGB(26, 86, 108)
 
@@ -1910,19 +1925,12 @@ plantButton = createButton("Auto Plant", 3, function()
     updateUI()
 end)
 
-plantSpeedButton = createButton("Plant Speed", 4, function()
-    plantModeIndex = (plantModeIndex % #CONFIG.PlantSpeedModes) + 1
-    plantCooldown = CONFIG.PlantSpeedModes[plantModeIndex].delay
-    setStatus("Plant Speed: " .. CONFIG.PlantSpeedModes[plantModeIndex].label)
-    updateUI()
-end)
-
-harvestButton = createButton("Auto Harvest", 5, function()
+harvestButton = createButton("Auto Harvest", 4, function()
     autoHarvest = not autoHarvest
     updateUI()
 end)
 
-moveButton = createButton("Movement", 6, function()
+moveButton = createButton("Movement", 5, function()
     autoMove = not autoMove
 
     if not autoMove then
@@ -1932,19 +1940,19 @@ moveButton = createButton("Movement", 6, function()
     updateUI()
 end)
 
-eatButton = createButton("Auto Eat", 7, function()
+eatButton = createButton("Auto Eat", 6, function()
     autoEat = not autoEat
     updateUI()
 end)
 
-eatFruitButton = createButton("Eat Fruit", 8, function()
+eatFruitButton = createButton("Eat Fruit", 7, function()
     local index = table.find(CONFIG.Fruits, eatFruitName) or 1
     eatFruitName = CONFIG.Fruits[(index % #CONFIG.Fruits) + 1]
     setStatus("Eat Fruit: " .. eatFruitName)
     updateUI()
 end)
 
-radiusButton = createButton("Search Radius", 9, function()
+radiusButton = createButton("Search Radius", 8, function()
     searchRadius = searchRadius + CONFIG.RadiusStep
 
     if searchRadius > CONFIG.MaxRadius then
@@ -1954,7 +1962,7 @@ radiusButton = createButton("Search Radius", 9, function()
     updateUI()
 end)
 
-speedButton = createButton("Movement Speed", 10, function()
+speedButton = createButton("Movement Speed", 9, function()
     moveSpeed = moveSpeed + 1
 
     if moveSpeed > CONFIG.MaxSpeed then
@@ -2113,5 +2121,6 @@ print("PROJECT 42 | CHRISTMAS EDITION")
 print("Farm Fruit: " .. fruit)
 print("Plant Cooldown: " .. plantCooldown .. "s")
 print("Eat Fruit: " .. eatFruitName .. " (< " .. hungerThreshold .. " hunger)")
+print("Anti-AFK: " .. (CONFIG.AntiAFK and "Enabled" or "Disabled"))
 print("Build: OPTIMIZED + FAST PLANT UI")
 print("====================================")
