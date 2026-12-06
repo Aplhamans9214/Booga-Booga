@@ -72,7 +72,12 @@ local CONFIG = {
     FallbackToOtherTarget = true,
 
     PlantRetry = 0.25,
-    HeightOffset = 1.5
+    HeightOffset = 1.5,
+
+    -- Unreachable Plant Box failsafe: if the script gets no closer to a box
+    -- (and doesn't manage to plant it) for this many seconds, it gives up on
+    -- that box, blacklists it and moves on to the next one.
+    BoxReachTimeout = 4
 }
 
 --// SERVICES
@@ -142,6 +147,10 @@ local trackedCrops = {}
 local cropCount = 0
 local harvestAttempts = {}
 local currentTargetFallback = false
+
+-- Unreachable Plant Box failsafe
+local blacklistedBoxes = {} -- [entityID] = true (boxes we gave up on)
+local boxWatch = nil -- progress tracker for the Plant Box we're heading to
 local lastCache = 0
 local lastSelectAttempt = 0
 
@@ -594,7 +603,8 @@ local function findClosestBox(rootPos, radiusSquared)
 
                 local entityID = box:GetAttribute("EntityID")
 
-                if entityID and (box.PrimaryPart
+                if entityID and not blacklistedBoxes[entityID]
+                    and (box.PrimaryPart
                     or box:FindFirstChildWhichIsA("BasePart")) then
 
                     closest = {
@@ -796,6 +806,75 @@ local function stopMovement()
     end
 end
 
+--========================================================
+-- UNREACHABLE PLANT BOX FAILSAFE
+--========================================================
+
+local function beginBoxWatch(info)
+    local now = os.clock()
+
+    if boxWatch and boxWatch.id == info.entityID then
+        boxWatch.position = info.position
+        return
+    end
+
+    boxWatch = {
+        id = info.entityID,
+        position = info.position,
+        bestDist = math.huge,
+        lastProgress = now,
+        lastTick = now
+    }
+end
+
+local function watchBoxTarget(canPlant)
+    local watch = boxWatch
+
+    if not watch then return end
+
+    -- can't plant right now (no fruit selected / auto plant off), nothing to judge
+    if not autoPlant or not canPlant then
+        boxWatch = nil
+        return
+    end
+
+    local character, humanoid, root = getCharacter()
+
+    if not root then return end
+
+    local now = os.clock()
+
+    -- the script was paused for a moment (no hoe, eating, respawn...), restart the timer
+    if now - watch.lastTick > 1.5 then
+        watch.bestDist = math.huge
+        watch.lastProgress = now
+    end
+
+    watch.lastTick = now
+
+    local dist = (root.Position - watch.position).Magnitude
+
+    -- getting closer to the box counts as progress
+    if dist < watch.bestDist - 0.75 then
+        watch.bestDist = dist
+        watch.lastProgress = now
+        return
+    end
+
+    if now - watch.lastProgress < CONFIG.BoxReachTimeout then
+        return
+    end
+
+    -- stuck: give up on this box for good and go for the next one
+    blacklistedBoxes[watch.id] = true
+    boxWatch = nil
+
+    stopMovement()
+    lastMovementUpdate = 0
+
+    print("[Project 42] Couldn't reach a Plant Box, blacklisted it and moving on")
+end
+
 local function moveTo(info, targetType)
     if not autoMove then return end
 
@@ -835,6 +914,10 @@ local function moveTo(info, targetType)
 
     local distance = (targetPosition - root.Position).Magnitude
 
+    if targetType == "Plant Box" then
+        beginBoxWatch(info)
+    end
+
     if distance < 2 then return end
 
     stopMovement()
@@ -872,8 +955,11 @@ end
 local function updateMovement(canPlant)
     if not autoMove then
         stopMovement()
+        boxWatch = nil
         return
     end
+
+    watchBoxTarget(canPlant)
 
     local moving = currentTween ~= nil
         and currentTween.PlaybackState == Enum.PlaybackState.Playing
@@ -934,8 +1020,13 @@ local function updateMovement(canPlant)
     if target then
         moveTo(target, targetType)
         currentTargetFallback = fallback
+
+        if targetType ~= "Plant Box" then
+            boxWatch = nil
+        end
     else
         stopMovement()
+        boxWatch = nil
     end
 end
 
@@ -2078,6 +2169,7 @@ track(Player.CharacterAdded:Connect(function()
     cachedCharacter = nil
 
     table.clear(plantAttempts)
+    boxWatch = nil
 
     task.wait(1)
 
